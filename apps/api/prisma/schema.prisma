@@ -1,0 +1,178 @@
+// apps/api/prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  phone        String?
+  passwordHash String
+  campusId     String
+  campus       Campus   @relation(fields: [campusId], references: [id])
+  events       Event[]  @relation("organiser")
+  rsvps        Rsvp[]
+  refreshToken String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  following            Follow[]           @relation("Follower")
+  followedBy           Follow[]           @relation("FollowedOrganiser")
+  followingOrgs        OrgFollow[]
+  organisationsCreated Organisation[]     @relation("OrgCreator")
+  pushSubscriptions    PushSubscription[]
+
+  @@map("users")
+}
+
+model Campus {
+  id            String         @id @default(uuid())
+  name          String
+  slug          String         @unique
+  location      String
+  logoUrl       String?
+  users         User[]
+  events        Event[]
+  organisations Organisation[]
+
+  @@map("campuses")
+}
+
+model Event {
+  id             String        @id @default(uuid())
+  title          String
+  description    String
+  campusId       String
+  campus         Campus        @relation(fields: [campusId], references: [id])
+  organiserId    String
+  organiser      User          @relation("organiser", fields: [organiserId], references: [id])
+  organisationId String?
+  organisation   Organisation? @relation(fields: [organisationId], references: [id])
+  category       EventCategory
+  date           DateTime
+  endDate        DateTime?
+  venue          String
+  entryType      EntryType
+  price          Float?
+  mpesaDetails   String?
+  posterUrl      String?
+  posterPublicId String?
+  isInterCampo   Boolean       @default(false)
+  plugScore      Float         @default(0)
+  shareCount     Int           @default(0)
+  status         EventStatus   @default(UPCOMING)
+  rsvps          Rsvp[]
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@map("events")
+}
+
+/// A comrade following an individual organiser's posts.
+model Follow {
+  id          String   @id @default(uuid())
+  followerId  String
+  organiserId String
+  follower    User     @relation("Follower", fields: [followerId], references: [id])
+  organiser   User     @relation("FollowedOrganiser", fields: [organiserId], references: [id])
+  createdAt   DateTime @default(now())
+
+  @@unique([followerId, organiserId])
+  @@map("follows")
+}
+
+/// A club/society page. Deliberately minimal for v1 - single creator/admin,
+/// no membership roles - can grow an OrganisationMember table later if needed.
+model Organisation {
+  id          String      @id @default(uuid())
+  name        String
+  slug        String      @unique
+  campusId    String
+  campus      Campus      @relation(fields: [campusId], references: [id])
+  description String?
+  logoUrl     String?
+  createdById String
+  createdBy   User        @relation("OrgCreator", fields: [createdById], references: [id])
+  events      Event[]
+  followers   OrgFollow[]
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@map("organisations")
+}
+
+/// A comrade following a club/society page.
+model OrgFollow {
+  id             String       @id @default(uuid())
+  followerId     String
+  organisationId String
+  follower       User         @relation(fields: [followerId], references: [id])
+  organisation   Organisation @relation(fields: [organisationId], references: [id])
+  createdAt      DateTime     @default(now())
+
+  @@unique([followerId, organisationId])
+  @@map("org_follows")
+}
+
+/// One browser/device's Web Push subscription for a user.
+model PushSubscription {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+
+  @@map("push_subscriptions")
+}
+
+model Rsvp {
+  id        String   @id @default(uuid())
+  userId    String
+  eventId   String
+  user      User     @relation(fields: [userId], references: [id])
+  event     Event    @relation(fields: [eventId], references: [id])
+  isSolo    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, eventId])
+  @@map("rsvps")
+}
+
+enum EventCategory {
+  BASH
+  TECH_HACKATHON
+  CAREER_TALK
+  CULTURAL_NIGHT
+  SPORTS
+  COMEDY_NIGHT
+  OPEN_MIC
+  CAMPUS_WORSHIP
+  FOOD_FESTIVAL
+  INTER_CAMPO
+  STUDENT_POLITICS
+  OTHER
+}
+
+enum EntryType {
+  FREE
+  PAID
+  FREE_FOOD
+  MCHANGA
+  BYOB
+}
+
+enum EventStatus {
+  UPCOMING
+  HAPPENING_NOW
+  PAST
+  CANCELLED
+}
